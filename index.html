@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My spinning planet</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #05060f; }
+    canvas { display: block; }
+  </style>
+
+  <!-- This tells the browser where to download three.js from. -->
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+<script type="module">
+  import * as THREE from 'three';
+
+  // ---- TRY CHANGING THESE ----
+  const PLANET_COLOR = '#3fa7d6';
+  const MOON_COLOR   = '#d9d4c7';
+  const SPIN_SPEED   = 0.4;   // bigger = faster
+  const MOON_SPEED   = 0.7;
+  const STAR_COUNT   = 1500;
+  // ----------------------------
+
+  // 1. SCENE: the empty space that holds everything.
+  const scene = new THREE.Scene();
+
+  // 2. CAMERA: your eye. It sits 6 steps back from the centre.
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+  camera.position.set(0, 1.2, 6);
+  camera.lookAt(0, 0, 0);
+
+  // 3. RENDERER: draws what the camera sees onto the page.
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  document.body.appendChild(renderer.domElement);
+
+  // 4. LIGHTS: a bright sun on one side, and a faint glow everywhere.
+  const sun = new THREE.DirectionalLight('#ffffff', 3);
+  sun.position.set(5, 3, 4);
+  scene.add(sun);
+  scene.add(new THREE.AmbientLight('#8899ff', 0.25));
+
+  // 5. PLANET: a mesh is a shape (geometry) plus a surface (material).
+  //    flatShading shows the triangles, so you can see it turning.
+  const planet = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(1.5, 3),
+    new THREE.MeshStandardMaterial({ color: PLANET_COLOR, flatShading: true })
+  );
+  planet.rotation.z = 0.4; // tilt it, like Earth
+  scene.add(planet);
+
+  // 6. MOON: the same idea, but smaller.
+  const moon = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.3, 1),
+    new THREE.MeshStandardMaterial({ color: MOON_COLOR, flatShading: true })
+  );
+  scene.add(moon);
+
+  // 7. STARS: lots of dots at random spots, far away in every direction.
+  const starPositions = [];
+  for (let i = 0; i < STAR_COUNT; i++) {
+    const spot = new THREE.Vector3().randomDirection().multiplyScalar(40 + Math.random() * 40);
+    starPositions.push(spot.x, spot.y, spot.z);
+  }
+  const starGeometry = new THREE.BufferGeometry();
+  starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+  scene.add(new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: '#ffffff', size: 0.2 })));
+
+  // Keep the picture the same size as the window.
+  function resize() {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // 8. ANIMATION: runs about 60 times a second. Move things a little, then draw.
+  renderer.setAnimationLoop((milliseconds) => {
+    const seconds = milliseconds / 1000;
+    planet.rotation.y = seconds * SPIN_SPEED;
+    moon.position.set(Math.cos(seconds * MOON_SPEED) * 2.6, 0.3, Math.sin(seconds * MOON_SPEED) * 2.6);
+    renderer.render(scene, camera);
+  });
+</script>
+</body>
+</html>
