@@ -17,6 +17,7 @@
 <body>
 <script type="module">
   import * as THREE from 'three';
+  import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/controls/OrbitControls.js';
 
   // ---- TRY CHANGING THESE ----
   const PLANET_COLOR = 'tomato';
@@ -38,6 +39,9 @@
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   document.body.appendChild(renderer.domElement);
+  const controls = new OrbitControls(camera, renderer.domElement);
+controls.minDistance = 3;
+controls.maxDistance = 30;
 
   // 4. LIGHTS: a bright sun on one side, and a faint glow everywhere.
   const sun = new THREE.DirectionalLight('#ffffff', 3);
