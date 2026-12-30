@@ -53,6 +53,12 @@
   );
   planet.rotation.z = 0.4; // tilt it, like Earth
   scene.add(planet);
+  const ring = new THREE.Mesh(
+  new THREE.RingGeometry(1.8, 2.2, 64),
+  new THREE.MeshBasicMaterial({ color: 'gold', side: THREE.DoubleSide })
+);
+ring.rotation.set(1.9, 0.4, 0);
+scene.add(ring);
 
   // 6. MOON: the same idea, but smaller.
   const moon = new THREE.Mesh(
