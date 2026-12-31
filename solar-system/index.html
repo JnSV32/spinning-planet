@@ -17,6 +17,14 @@
       background: linear-gradient(transparent, rgba(2, 3, 8, .8)); pointer-events: none; }
     #place { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(60ch, 100vw - 32px); text-align: center; pointer-events: none; text-shadow: 0 0 6px #000; }
     #place strong { display: block; font-size: 20px; line-height: 1.3; }
+    #pilot { justify-self: start; display: flex; align-items: flex-end; gap: 12px; max-width: min(440px, 100%); }
+    .face { position: relative; width: clamp(84px, 14vw, 168px); aspect-ratio: 5 / 6; flex: none; border: 1px solid #4a5674; border-radius: 6px; overflow: hidden; }
+    .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .blink { opacity: 0; animation: blink 5.2s infinite; }
+    @keyframes blink { 0%, 96%, 100% { opacity: 0; } 97%, 98.6% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .blink { animation: none; } }
+    #say { margin: 0; padding: 8px 12px; background: rgba(28, 34, 52, .9); border-radius: 6px; transition: opacity .3s; }
+    #say.quiet { opacity: 0; }
     .row { display: flex; gap: 6px; max-width: 100%; overflow-x: auto; pointer-events: auto; scrollbar-width: none; }
     button { font: inherit; color: var(--ink); background: rgba(28, 34, 52, .85); border: 1px solid #4a5674; border-radius: 6px; padding: 9px 13px; min-height: 42px; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
     button:hover { background: #33405f; }
@@ -38,6 +46,7 @@
   <div id="speed" hidden></div>
   <div id="place" aria-live="polite"><strong id="name"></strong><span id="fact"></span></div>
   <div id="dash" hidden>
+    <div id="pilot"><div class="face"><img src="pilot.jpg" alt="Your pilot, a blonde space cowboy in a neon-trimmed leather jacket"><img class="blink" src="pilot-blink.jpg" alt=""></div><p id="say" class="quiet"></p></div>
     <div id="controls">
     <div class="row"><button data-speed="-0.2">Slower</button><button data-stop>Stop</button><button data-speed="0.2">Faster</button></div>
     <div class="row" id="trips" role="group" aria-label="Fly me to"></div>
@@ -49,6 +58,30 @@
     const $ = (id) => document.getElementById(id);
     const canvas = $('unity-canvas');
     let game = null, names = [], labels = [], last = '';
+
+    // ---- What the pilot says. Change these however you like! ----
+    const HELLO = "Mornin', partner. Pick a place and I'll fly us there.";
+    const LEAVING = "Hold onto your hat. Next stop, ";
+    const FAST = "Yeehaw! Now we're ridin'!";
+    const STOPPED = "Whoa there. Engines down.";
+    const ARRIVED = {
+      Sun: "Hat brim down. That's one mighty bright campfire.",
+      Mercury: "Little fella's got more dents than my old boots.",
+      Venus: "Pretty from up here. Don't you dare ask me to land.",
+      Earth: "Home sweet home. Don't get too comfy, partner.",
+      Mars: "Red dust to the horizon. My kind of town.",
+      Jupiter: "Biggest bull in the herd. Keep your distance.",
+      Saturn: "Now that's what I call a fancy belt buckle.",
+      Uranus: "Knocked clean on its side and still spinnin'. Respect.",
+      Neptune: "End of the trail. Nothin' past here but stars."
+    };
+    let quiet = 0, tripBefore = '', wasFast = false;
+    const say = (words) => {
+      $('say').textContent = words;
+      $('say').classList.remove('quiet');
+      clearTimeout(quiet);
+      quiet = setTimeout(() => $('say').classList.add('quiet'), 7000);
+    };
 
     // Unity calls these three.
     window.solarReady = (list) => {
@@ -69,6 +102,12 @@
     window.solarStatus = (status) => {
       const [speed, name, fact, trip] = status.split('|');
       $('speed').textContent = 'Speed ' + speed + '%';
+      if (trip && trip !== tripBefore) say(LEAVING + (trip === 'Sun' ? 'the Sun' : trip) + '.');
+      if (!trip && tripBefore && tripBefore === name && Number(speed) < 5) say(ARRIVED[name] || '');
+      tripBefore = trip;
+      const fast = !trip && Number(speed) > 90;
+      if (fast && !wasFast) say(FAST);
+      wasFast = fast;
       const title = trip && trip !== name ? 'Flying to ' + trip : name;
       const line = title === name ? fact : '';
       if (title + line !== last) { last = title + line; $('name').textContent = title; $('fact').textContent = line; }
@@ -90,7 +129,7 @@
       const b = e.target.closest('button');
       if (!b || !game) return;
       if (b.dataset.speed) game.SendMessage('Ship', 'ChangeSpeed', Number(b.dataset.speed));
-      if ('stop' in b.dataset) game.SendMessage('Ship', 'Stop');
+      if ('stop' in b.dataset) { game.SendMessage('Ship', 'Stop'); tripBefore = ''; say(STOPPED); }
       if (e.detail > 0) canvas.focus();   // after a mouse click or tap, give the keys back to the ship
     });
 
@@ -118,6 +157,7 @@
       $('loading').remove();
       $('dash').hidden = $('speed').hidden = false;
       canvas.focus();
+      say(HELLO);
     }, fail);
   </script>
 </body>
