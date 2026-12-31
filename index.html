@@ -7,6 +7,7 @@
   <style>
     body { margin: 0; overflow: hidden; background: #05060f; }
     canvas { display: block; }
+    .saturn-link { position: fixed; left: 16px; top: 12px; padding: 8px 0; color: #e9dcc0; font: 15px/1.5 system-ui, sans-serif; }
   </style>
 
   <!-- This tells the browser where to download three.js from. -->
@@ -15,6 +16,8 @@
   </script>
 </head>
 <body>
+<!-- The full web address is used so this also works when you double-click the file. -->
+<a class="saturn-link" href="https://jnsv32.github.io/spinning-planet/saturn/">See Saturn</a>
 <script type="module">
   import * as THREE from 'three';
   import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/controls/OrbitControls.js';
