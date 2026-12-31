@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Saturn</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #03040a; color: #e9dcc0; font: 15px/1.5 system-ui, sans-serif; }
+    canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; outline: none; }
+    #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 24px; pointer-events: none; }
+    progress { width: 200px; accent-color: #d9b777; }
+    a { position: fixed; left: 16px; top: 12px; padding: 8px 0; color: #e9dcc0; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1" aria-label="Saturn in 3D. Drag to look around, scroll or pinch to zoom."></canvas>
+  <div id="loading" role="status"><span id="message">Loading Saturn</span><progress id="bar" max="1" value="0"></progress></div>
+  <a href="../">Back to my planet</a>
+  <script src="Build/saturn.loader.js"></script>
+  <script>
+    const loading = document.getElementById('loading');
+    const fail = (why) => {
+      console.error(why);
+      document.getElementById('message').textContent = 'Saturn could not load in this browser. Try refreshing the page.';
+      document.getElementById('bar').remove();
+    };
+    if (typeof createUnityInstance !== 'function') fail('Unity loader missing');
+    else createUnityInstance(document.getElementById('unity-canvas'), {
+      dataUrl: 'Build/saturn.data',
+      frameworkUrl: 'Build/saturn.framework.js',
+      codeUrl: 'Build/saturn.wasm',
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: "Spinning Planet",
+      productName: "Saturn",
+      productVersion: "1.0",
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+    }, (p) => { document.getElementById('bar').value = p; })
+      .then(() => loading.remove(), fail);
+  </script>
+</body>
+</html>
