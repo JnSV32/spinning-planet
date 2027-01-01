@@ -13,13 +13,19 @@ window.sound = (() => {
     [45, 57, 60, 64], [45, 57, 60, 64], [41, 57, 60, 65], [48, 55, 60, 64],
     [38, 57, 62, 65], [45, 57, 60, 64], [40, 56, 59, 64], [45, 57, 60, 64]
   ];
-  // The whistle: [beat it starts on, note, how many beats it lasts]
-  const WHISTLE = [
-    [0, 76, 1.5], [1.5, 74, 0.5], [2, 72, 1], [3, 74, 1], [4, 69, 3],
-    [8, 72, 1.5], [9.5, 74, 0.5], [10, 77, 1], [11, 76, 1], [12, 79, 1], [13, 76, 2.5],
-    [16, 77, 1.5], [17.5, 76, 0.5], [18, 74, 1], [19, 77, 1], [20, 76, 1], [21, 72, 2],
-    [24, 71, 1.5], [25.5, 74, 0.5], [26, 68, 1], [27, 71, 1], [28, 69, 3.5]
+  // The melody: [beat it starts on, note, how many beats it lasts]
+  // It has 30 notes, and you hear as many as you have collected in the game.
+  const MELODY = [
+    [0, 69, 0.5], [0.5, 72, 0.5], [1, 76, 1.5], [2.5, 74, 0.5], [3, 72, 1],
+    [4, 69, 2], [6, 71, 1], [7, 72, 1],
+    [8, 77, 1.5], [9.5, 76, 0.5], [10, 74, 1], [11, 72, 1],
+    [12, 79, 1], [13, 76, 2], [15, 74, 1],
+    [16, 77, 1], [17, 74, 0.5], [17.5, 76, 0.5], [18, 77, 1], [19, 81, 1],
+    [20, 76, 2.5], [22.5, 74, 0.5], [23, 72, 1],
+    [24, 71, 1], [25, 68, 1], [26, 71, 0.5], [26.5, 74, 0.5], [27, 76, 1],
+    [28, 72, 1], [29, 69, 3]
   ];
+  const FIRST_HALF = 15;     // the second half of the song starts once you have more notes than this
   // Each place greets you with its own four notes.
   const GREETING = {
     Sun: [57, 64, 69, 73], Mercury: [76, 79, 83, 88], Venus: [65, 69, 72, 76],
@@ -28,7 +34,7 @@ window.sound = (() => {
   };
 
   let on = true, ctx = null, music, effects, hiss, hissTone, rumble, rumbleTone, echo;
-  let beat = 0, beatAt = 0;
+  let beat = 0, beatAt = 0, have = 0;
   const plucks = {};
   try { on = localStorage.getItem('solar-sound') !== 'off'; } catch (e) { }
 
@@ -139,8 +145,8 @@ window.sound = (() => {
   function playAhead() {
     const length = 60 / TEMPO;
     while (beatAt < ctx.currentTime + 0.4) {
-      const round = Math.floor(beat / 32) % 4, here = beat % 32;
-      const bar = BARS[Math.floor(here / 4)], inBar = here % 4;
+      if (beat >= (have > FIRST_HALF ? 32 : 16)) beat = 0;
+      const bar = BARS[Math.floor(beat / 4)], inBar = beat % 4;
       if (inBar === 0) {
         pluck(bar[0], beatAt, 0.55, music);
         for (const n of bar.slice(1)) tone('triangle', n, beatAt, length * 4, 0.035, 1.2, music);
@@ -148,9 +154,17 @@ window.sound = (() => {
       if (inBar === 2) pluck(bar[0] + 12, beatAt, 0.35, music);
       if (inBar === 1 || inBar === 3) bar.slice(1).forEach((n, i) => pluck(n, beatAt + i * 0.025, 0.2, music));
       if (inBar === 2.5) pluck(bar[3], beatAt, 0.18, music);
-      // The whistle joins in every other time around, so it stays special.
-      if (round % 2 === 1) for (const [start, n, long] of WHISTLE)
-        if (start === here) tone('sine', n, beatAt, long * length, 0.13, 0.07, music, 14);
+      const i = MELODY.findIndex((m) => m[0] === beat);
+      if (i >= 0 && i < have) {
+        const [, n, long] = MELODY[i];
+        tone('sine', n, beatAt, long * length, 0.16, 0.05, music, 14);
+        pluck(n, beatAt, 0.3, music);
+        // With the whole song found, a second voice sings along underneath.
+        if (have >= MELODY.length) {
+          const under = Math.max(...bar.slice(1).flatMap((c) => [c, c + 12]).filter((c) => c <= n - 3));
+          tone('triangle', under, beatAt, long * length, 0.08, 0.05, music, 10);
+        }
+      }
       beat += 0.5;
       beatAt += length / 2;
     }
@@ -210,6 +224,18 @@ window.sound = (() => {
         pluck(n, ctx.currentTime + i * 0.16, 0.7, effects);
         tone('sine', n + 12, ctx.currentTime + i * 0.16, 1.2, 0.12, 0.01, effects);
       });
+    },
+    // How many music notes the player has
+    notes(count) { have = count; },
+    // Caught one: plays the melody note it adds, with a sparkle on top
+    collect() {
+      if (!ready()) return;
+      const t = ctx.currentTime, n = MELODY[Math.min(have, MELODY.length) - 1][1];
+      pluck(n, t, 0.9, effects);
+      tone('sine', n + 12, t, 0.9, 0.2, 0.01, effects);
+      tone('sine', n + 24, t + 0.09, 0.7, 0.1, 0.01, effects);
+      // The very last one sets off a run of notes up to the top.
+      if (have >= MELODY.length) [57, 60, 64, 69, 72, 76, 81].forEach((k, i) => pluck(k, t + 0.3 + i * 0.11, 0.7, effects));
     },
     // Engines off: two falling notes
     stop() {

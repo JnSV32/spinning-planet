@@ -18,6 +18,7 @@
       background: linear-gradient(transparent, rgba(2, 3, 8, .8)); pointer-events: none; }
     #place { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(60ch, 100vw - 32px); text-align: center; pointer-events: none; text-shadow: 0 0 6px #000; }
     #place strong { display: block; font-size: 20px; line-height: 1.3; }
+    #notes { display: block; margin-top: 4px; color: #ffcf5c; }
     #pilot { justify-self: start; display: flex; align-items: flex-end; gap: 12px; max-width: min(440px, 100%); }
     .face { position: relative; width: clamp(84px, 14vw, 168px); aspect-ratio: 5 / 6; flex: none; border: 1px solid #4a5674; border-radius: 6px; overflow: hidden; }
     .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -45,14 +46,15 @@
   <div id="loading" role="status"><span id="message">Loading the solar system</span><progress id="bar" max="1" value="0"></progress></div>
   <a class="back" href="../">Back to my planet</a>
   <div id="corner" hidden><div id="speed"></div><button id="sound-button">Sound: on</button></div>
-  <div id="place" aria-live="polite"><strong id="name"></strong><span id="fact"></span></div>
+  <div id="place" aria-live="polite"><strong id="name"></strong><span id="fact"></span><span id="notes"></span></div>
   <div id="dash" hidden>
     <div id="pilot"><div class="face"><img src="pilot.jpg" alt="Your pilot, a blonde space cowboy in a neon-trimmed leather jacket"><img class="blink" src="pilot-blink.jpg" alt=""></div><p id="say" class="quiet"></p></div>
     <div id="controls">
     <div class="row"><button data-speed="-0.2">Slower</button><button data-stop>Stop</button><button data-speed="0.2">Faster</button></div>
     <div class="row" id="trips" role="group" aria-label="Fly me to"></div>
+    <div class="row" id="again" hidden><button>Hide the notes again</button></div>
     </div>
-    <p id="help"><span class="keys">Arrow keys or drag to steer. W faster, S slower, Space to stop, M for sound. Or pick a place to fly there.</span><span class="touch">Drag to steer. Or pick a place to fly there.</span></p>
+    <p id="help"><span class="keys">Arrow keys or drag to steer. W faster, S slower, Space to stop, M for sound. Or pick a place to fly there. Fly into the gold music notes to collect them.</span><span class="touch">Drag to steer. Or pick a place to fly there. Fly into the gold music notes to collect them.</span></p>
   </div>
   <script src="Build/solar-system.loader.js"></script>
   <script src="sound.js"></script>
@@ -66,6 +68,11 @@
     const LEAVING = "Hold onto your hat. Next stop, ";
     const FAST = "Yeehaw! Now we're ridin'!";
     const STOPPED = "Whoa there. Engines down.";
+    const FIRST_NOTE = "Well I'll be, a lost music note! Round 'em all up and we'll have ourselves a song.";
+    const MORE_NOTES = ["Got one! Hear that tune growin'?", "Another one for the song.", "Come to mama, little note.", "Now that's startin' to sound like somethin'."];
+    const ALL_HERE = "That's every note around here. Onward, partner.";
+    const HALF_WAY = "Half the song's back! Listen, there's a whole new part.";
+    const ALL_NOTES = "That's the whole song! Sit back and listen, partner. We earned it.";
     const ARRIVED = {
       Sun: "Hat brim down. That's one mighty bright campfire.",
       Mercury: "Little fella's got more dents than my old boots.",
@@ -84,6 +91,34 @@
       clearTimeout(quiet);
       quiet = setTimeout(() => $('say').classList.add('quiet'), 7000);
     };
+
+    // ---- Music notes: remembers which ones you found, even after you close the page ----
+    let found = [], total = 30;
+    const remember = (ids) => { try { localStorage.setItem('solar-notes', ids); } catch (e) { } };
+    const remembered = () => { try { return localStorage.getItem('solar-notes') || ''; } catch (e) { return ''; } };
+    const foundAt = (place) => found.filter((id) => id.startsWith(place + '-')).length;
+    const showNotes = () => {
+      const place = names.includes($('name').textContent) ? $('name').textContent : '';
+      const words = `\u266A ${found.length} of ${total} notes` + (place ? `, ${foundAt(place)} of 3 here` : '');
+      if ($('notes').textContent !== words) $('notes').textContent = words;
+      $('again').hidden = found.length < total;
+    };
+    window.solarNote = (news) => {
+      const [id, all, count] = news.split('|');
+      found = all ? all.split(',') : [];
+      total = Number(count);
+      window.sound?.notes(found.length);
+      showNotes();
+      if (!id) return;
+      remember(all);
+      window.sound?.collect();
+      if (found.length === total) say(ALL_NOTES);
+      else if (found.length === 1) say(FIRST_NOTE);
+      else if (found.length === 16) say(HALF_WAY);
+      else if (foundAt(id.split('-')[0]) === 3) say(ALL_HERE);
+      else say(MORE_NOTES[found.length % MORE_NOTES.length]);
+    };
+    $('again').onclick = () => { remember(''); if (game) game.SendMessage('Ship', 'Restore', ''); };
 
     // Unity calls these three.
     window.solarReady = (list) => {
@@ -114,6 +149,7 @@
       const title = trip && trip !== name ? 'Flying to ' + trip : name;
       const line = title === name ? fact : '';
       if (title + line !== last) { last = title + line; $('name').textContent = title; $('fact').textContent = line; }
+      showNotes();
       for (const b of $('trips').children) b.setAttribute('aria-pressed', String(b.textContent === trip));
     };
     window.solarLabels = (text) => {
@@ -169,6 +205,7 @@
       $('loading').remove();
       $('dash').hidden = $('corner').hidden = false;
       canvas.focus();
+      game.SendMessage('Ship', 'Restore', remembered());
       say(HELLO);
     }, fail);
   </script>
