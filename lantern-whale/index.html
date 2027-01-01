@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Lantern Whale</title>
+  <style>
+    :root { --ink: #f3e9ff; --soft: #c9bfe6; --lamp: #ffb347; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0a1f; color: var(--ink); font: 16px/1.5 Georgia, "Times New Roman", serif; }
+    canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; outline: none; }
+    #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 24px; background: #0d0a1f; transition: opacity 1.2s; }
+    #loading.gone { opacity: 0; pointer-events: none; }
+    #loading b { font-size: 30px; font-weight: 400; }
+    progress { width: 200px; height: 6px; accent-color: var(--lamp); }
+    #words { position: fixed; left: 0; right: 0; bottom: max(26px, env(safe-area-inset-bottom)); padding: 0 20px; text-align: center; pointer-events: none; text-shadow: 0 1px 10px #0d0a1f, 0 0 3px #0d0a1f; }
+    #say { text-wrap: balance; min-height: 1.5em; font-size: clamp(18px, 2.4vw, 23px); transition: opacity .5s; }
+    #count { display: flex; justify-content: center; gap: 9px; margin-top: 10px; }
+    #count i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--soft); opacity: .75; transition: background .5s, box-shadow .5s; }
+    .corner { position: fixed; top: max(14px, env(safe-area-inset-top)); display: flex; gap: 18px; }
+    .corner.left { left: 18px; } .corner.right { right: 18px; }
+    a, button { font: inherit; color: var(--ink); background: none; border: 0; padding: 10px 2px; cursor: pointer; text-decoration: underline; text-decoration-color: #ffffff55; text-underline-offset: 4px; text-shadow: 0 1px 8px #0d0a1f; }
+    a:hover, button:hover { text-decoration-color: var(--lamp); }
+    :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+    canvas:focus-visible { outline: none; }
+    [hidden] { display: none !important; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1" aria-label="A whale swimming through the night sky with a small neon town on its back. Tap its ten lanterns, or press the number keys, to light them. Drag to look around."></canvas>
+  <div class="corner left"><a id="home" href="../">Back to my planet</a></div>
+  <div class="corner right"><button id="again" hidden>Start again</button><button id="sound" aria-pressed="true">Sound on</button></div>
+  <div id="words"><div id="say" role="status"></div><div id="count" aria-hidden="true"></div></div>
+  <div id="loading" role="status"><b>The Lantern Whale</b><span id="message">Loading</span><progress id="bar" max="1" value="0" aria-label="Loading"></progress></div>
+  <script src="Build/lantern-whale.loader.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const COLORS = ['#FFB347', '#FF7A3D', '#FF4F6D', '#FF5FB8', '#FF9BD0', '#B46BFF', '#5B7BFF', '#35C9FF', '#3DFFC5', '#FFE07A'];
+    const NAMES = ['Bow', 'Gate right', 'Noodle street', 'Harbor right', 'Cherry tree', 'Tail', 'Harbor left', 'Music street', 'Gate left', 'Tower'];
+    for (const n of NAMES) $('count').append(document.createElement('i'));
+
+    let unity = null, resting = '', timer = 0, finale = false;
+    const say = (text, seconds) => {
+      clearTimeout(timer);
+      $('say').textContent = text;
+      if (seconds) timer = setTimeout(() => { $('say').textContent = resting; }, seconds * 1000);
+      else resting = text;
+    };
+    // New Year's Eve and New Year's Day get their own greeting
+    const today = new Date(), newYear = (today.getMonth() === 11 && today.getDate() === 31) || (today.getMonth() === 0 && today.getDate() === 1);
+
+    window.whaleSays = (what, detail) => {
+      if (what === 'ready') say('The town is asleep. Tap a lantern to wake it.');
+      if (what === 'hover') $('unity-canvas').style.cursor = detail ? 'pointer' : 'grab';
+      if (what === 'lit') {
+        const [n, name] = detail.split('|'), dot = $('count').children[NAMES.indexOf(name)], left = 10 - n;
+        dot.style.background = dot.style.borderColor = dot.style.color = COLORS[NAMES.indexOf(name)];
+        dot.style.boxShadow = '0 0 10px currentColor';
+        dot.style.opacity = 1;
+        $('again').hidden = false;
+        if (n === '1') say('Each lantern has its own note. The whale is listening to your tune.');
+        else if (n === '3') say('Drag to look around the whale. Some lanterns hang on the far side.');
+        else if (left === 1) say('One lantern left.');
+        else if (left > 1) say(left + ' lanterns left.');
+      }
+      if (what === 'finale') { finale = true; say('Listen. The whale remembers your tune.'); }
+      if (what === 'leap') say(newYear ? 'Happy New Year!' : 'The whole town is awake!');
+      if (what === 'festival') say('Keep playing the lanterns, or start again with a new tune.');
+      if (what === 'whale' && !finale) say('The whale hums back.', 4);
+      if (what === 'calf' && !finale) say('The little one shows off.', 4);
+      if (what === 'again') {
+        finale = false;
+        for (const d of $('count').children) d.removeAttribute('style');
+        $('again').hidden = true;
+        say('The town is asleep again. Tap a lantern to wake it.');
+      }
+    };
+
+    $('again').onclick = () => { unity && unity.SendMessage('Game', 'Again'); $('unity-canvas').focus(); };
+    $('sound').onclick = () => {
+      const on = $('sound').getAttribute('aria-pressed') !== 'true';
+      $('sound').setAttribute('aria-pressed', on);
+      $('sound').textContent = on ? 'Sound on' : 'Sound off';
+      unity && unity.SendMessage('Game', 'Sound', on ? 1 : 0);
+      $('unity-canvas').focus();
+    };
+
+    // Taps and number keys are caught here, so even very quick ones count
+    const sky = $('unity-canvas'), fingers = new Set();
+    let start = null;
+    const wake = () => {
+      if (!unity) return;
+      unity.SendMessage('Game', 'Wake');
+      removeEventListener('pointerup', wake);
+      removeEventListener('keyup', wake);
+    };
+    addEventListener('pointerup', wake);
+    addEventListener('keyup', wake);
+    sky.addEventListener('pointerdown', (e) => { fingers.add(e.pointerId); start = fingers.size === 1 && e.button === 0 ? [e.clientX, e.clientY] : null; });
+    const lifted = (e) => {
+      fingers.delete(e.pointerId);
+      if (start && e.type === 'pointerup' && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 12 && unity) {
+        const r = sky.getBoundingClientRect();
+        unity.SendMessage('Game', 'Tap', (start[0] - r.left) / r.width + ' ' + (1 - (start[1] - r.top) / r.height));
+      }
+      start = null;
+    };
+    addEventListener('pointerup', lifted);
+    addEventListener('pointercancel', lifted);
+    addEventListener('keydown', (e) => {
+      if (!/^[0-9]$/.test(e.key) || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !unity) return;
+      unity.SendMessage('Game', 'Ring', (Number(e.key) + 9) % 10);
+    }, true);
+
+    const fail = (why) => {
+      console.error(why);
+      $('message').textContent = location.protocol === 'file:'
+        ? 'This page only works from a web address, not by double-clicking the file.'
+        : 'The whale could not load in this browser. Try refreshing the page.';
+      $('bar').remove();
+    };
+    if (typeof createUnityInstance !== 'function') fail('Unity loader missing');
+    else createUnityInstance($('unity-canvas'), {
+      dataUrl: 'Build/lantern-whale.data',
+      frameworkUrl: 'Build/lantern-whale.framework.js',
+      codeUrl: 'Build/lantern-whale.wasm',
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: "Spinning Planet",
+      productName: "The Lantern Whale",
+      productVersion: "1.0",
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2)
+    }, (p) => { $('bar').value = p; })
+      .then((u) => { unity = window.whale = u; $('loading').classList.add('gone'); $('unity-canvas').focus(); }, fail);
+  </script>
+</body>
+</html>
