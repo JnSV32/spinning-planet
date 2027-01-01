@@ -11,7 +11,8 @@
     #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 24px; pointer-events: none; }
     progress { width: 200px; accent-color: var(--hot); }
     .back { position: fixed; left: 16px; top: 12px; padding: 8px 0; color: var(--ink); }
-    #speed { position: fixed; right: 16px; top: 20px; font-variant-numeric: tabular-nums; }
+    #corner { position: fixed; right: 16px; top: 10px; display: flex; align-items: center; gap: 12px; }
+    #speed { font-variant-numeric: tabular-nums; }
     #labels span { position: fixed; left: 0; top: 0; font-size: 13px; color: var(--soft); pointer-events: none; white-space: nowrap; will-change: transform; text-shadow: 0 0 4px #000; }
     #dash { position: fixed; inset: auto 0 0 0; padding: 48px 16px max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: center;
       background: linear-gradient(transparent, rgba(2, 3, 8, .8)); pointer-events: none; }
@@ -32,18 +33,18 @@
     button[aria-pressed="true"] { border-color: var(--hot); color: var(--hot); }
     #help { margin: 0; color: var(--soft); font-size: 13px; text-align: center; }
     #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 24px; max-width: 100%; }
-    @media (max-width: 720px) { #place { top: 56px; } }
+    @media (max-width: 1000px) { #place { top: 60px; } }
     .touch { display: none; }
     @media (pointer: coarse) { .touch { display: inline; } .keys { display: none; } }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <canvas id="unity-canvas" tabindex="0" aria-label="Solar system game. Arrow keys steer, W speeds up, S slows down, Space stops."></canvas>
+  <canvas id="unity-canvas" tabindex="0" aria-label="Solar system game. Arrow keys steer, W speeds up, S slows down, Space stops, M turns sound on or off."></canvas>
   <div id="labels" aria-hidden="true"></div>
   <div id="loading" role="status"><span id="message">Loading the solar system</span><progress id="bar" max="1" value="0"></progress></div>
   <a class="back" href="../">Back to my planet</a>
-  <div id="speed" hidden></div>
+  <div id="corner" hidden><div id="speed"></div><button id="sound-button">Sound: on</button></div>
   <div id="place" aria-live="polite"><strong id="name"></strong><span id="fact"></span></div>
   <div id="dash" hidden>
     <div id="pilot"><div class="face"><img src="pilot.jpg" alt="Your pilot, a blonde space cowboy in a neon-trimmed leather jacket"><img class="blink" src="pilot-blink.jpg" alt=""></div><p id="say" class="quiet"></p></div>
@@ -51,9 +52,10 @@
     <div class="row"><button data-speed="-0.2">Slower</button><button data-stop>Stop</button><button data-speed="0.2">Faster</button></div>
     <div class="row" id="trips" role="group" aria-label="Fly me to"></div>
     </div>
-    <p id="help"><span class="keys">Arrow keys or drag to steer. W faster, S slower, Space to stop. Or pick a place to fly there.</span><span class="touch">Drag to steer. Or pick a place to fly there.</span></p>
+    <p id="help"><span class="keys">Arrow keys or drag to steer. W faster, S slower, Space to stop, M for sound. Or pick a place to fly there.</span><span class="touch">Drag to steer. Or pick a place to fly there.</span></p>
   </div>
   <script src="Build/solar-system.loader.js"></script>
+  <script src="sound.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const canvas = $('unity-canvas');
@@ -102,8 +104,9 @@
     window.solarStatus = (status) => {
       const [speed, name, fact, trip] = status.split('|');
       $('speed').textContent = 'Speed ' + speed + '%';
-      if (trip && trip !== tripBefore) say(LEAVING + (trip === 'Sun' ? 'the Sun' : trip) + '.');
-      if (!trip && tripBefore && tripBefore === name && Number(speed) < 5) say(ARRIVED[name] || '');
+      window.sound?.speed(Number(speed));
+      if (trip && trip !== tripBefore) { say(LEAVING + (trip === 'Sun' ? 'the Sun' : trip) + '.'); window.sound?.launch(); }
+      if (!trip && tripBefore && tripBefore === name && Number(speed) < 5) { say(ARRIVED[name] || ''); window.sound?.arrive(name); }
       tripBefore = trip;
       const fast = !trip && Number(speed) > 90;
       if (fast && !wasFast) say(FAST);
@@ -125,11 +128,20 @@
       });
     };
 
+    // The sound button, or the M key
+    const showSound = () => { $('sound-button').textContent = window.sound?.isOn() ? 'Sound: on' : 'Sound: off'; };
+    const switchSound = () => { window.sound?.toggle(); showSound(); };
+    $('sound-button').onclick = switchSound;
+    window.addEventListener('keydown', (e) => {
+      if (e.key.toLowerCase() === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) switchSound();
+    }, true);
+    if (window.sound) showSound(); else $('sound-button').remove();
+
     document.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b || !game) return;
-      if (b.dataset.speed) game.SendMessage('Ship', 'ChangeSpeed', Number(b.dataset.speed));
-      if ('stop' in b.dataset) { game.SendMessage('Ship', 'Stop'); tripBefore = ''; say(STOPPED); }
+      if (b.dataset.speed) game.SendMessage('Ship', 'ChangeSpeed', Number(b.dataset.speed)), window.sound?.click();
+      if ('stop' in b.dataset) { game.SendMessage('Ship', 'Stop'); tripBefore = ''; say(STOPPED); window.sound?.stop(); }
       if (e.detail > 0) canvas.focus();   // after a mouse click or tap, give the keys back to the ship
     });
 
@@ -155,7 +167,7 @@
     }, (p) => { $('bar').value = p; }).then((instance) => {
       game = instance;
       $('loading').remove();
-      $('dash').hidden = $('speed').hidden = false;
+      $('dash').hidden = $('corner').hidden = false;
       canvas.focus();
       say(HELLO);
     }, fail);
